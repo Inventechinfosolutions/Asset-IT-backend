@@ -124,7 +124,6 @@ export class UsersService {
     const qb = this.usersRepository
       .createQueryBuilder('user')
       .leftJoinAndSelect('user.profile', 'profile')
-      .where('user.role = :role', { role: UserRole.USER })
       .orderBy('user.createdAt', 'DESC');
 
     if (query.isActive !== undefined) {
@@ -135,6 +134,10 @@ export class UsersService {
       qb.andWhere('profile.employmentType = :employmentType', {
         employmentType: query.employmentType,
       });
+    }
+
+    if (query.role) {
+      qb.andWhere('user.role = :role', { role: query.role });
     }
 
     if (search) {
@@ -192,7 +195,7 @@ export class UsersService {
     const user = this.usersRepository.create({
       aliasName,
       password: hashed,
-      role: UserRole.USER,
+      role: dto.role,
       isActive: dto.isActive,
       mustChangePassword: true,
     });
@@ -216,7 +219,7 @@ export class UsersService {
 
   async update(id: string, dto: UpdateUserDto): Promise<PublicUser> {
     const user = await this.findById(id);
-    if (!user || user.role !== UserRole.USER) {
+    if (!user) {
       throw new NotFoundException('User not found');
     }
     if (!user.profile) {
@@ -250,6 +253,7 @@ export class UsersService {
 
     user.aliasName = aliasName;
     user.isActive = dto.isActive;
+    user.role = dto.role;
     if (dto.password?.trim()) {
       user.password = await bcrypt.hash(dto.password.trim(), 10);
       user.mustChangePassword = false;
@@ -271,7 +275,7 @@ export class UsersService {
 
   async setActive(id: string, isActive: boolean): Promise<PublicUser> {
     const user = await this.findById(id);
-    if (!user || user.role !== UserRole.USER) {
+    if (!user) {
       throw new NotFoundException('User not found');
     }
 
@@ -284,7 +288,7 @@ export class UsersService {
 
   async resetPassword(id: string): Promise<PublicUser> {
     const user = await this.findById(id);
-    if (!user || user.role !== UserRole.USER) {
+    if (!user) {
       throw new NotFoundException('User not found');
     }
 

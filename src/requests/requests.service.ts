@@ -7,12 +7,14 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
+import type { AuthUserPayload } from '../auth/current-user.decorator';
 import {
   PaginationQueryDto,
   type PaginatedResult,
 } from '../common/dto/pagination-query.dto';
 import { NotificationsService } from '../notifications/notifications.service';
 import { AssetsService } from '../assets/assets.service';
+import { User, UserRole } from '../users/entities/user.entity';
 import { ZoneName } from '../zones/enums/zone-name.enum';
 import { ZonesService } from '../zones/zones.service';
 import { CreateSupportRequestDto } from './dto/create-support-request.dto';
@@ -29,6 +31,8 @@ export class RequestsService {
   constructor(
     @InjectRepository(SupportRequest)
     private readonly requestsRepository: Repository<SupportRequest>,
+    @InjectRepository(User)
+    private readonly usersRepository: Repository<User>,
     private readonly notificationsService: NotificationsService,
     private readonly assetsService: AssetsService,
     private readonly zonesService: ZonesService,
@@ -38,23 +42,27 @@ export class RequestsService {
     return `REQ-${String(id).padStart(2, '0')}`;
   }
 
+  private mapUserSummary(user: User | null | undefined) {
+    if (!user) return null;
+    return {
+      id: user.id,
+      name: user.profile
+        ? [user.profile.firstName, user.profile.lastName]
+            .filter(Boolean)
+            .join(' ')
+        : '',
+      aliasName: user.aliasName,
+      department: user.profile?.department || '',
+      empNo: user.profile?.empNo || '',
+    };
+  }
+
   private mapRow(row: SupportRequest) {
     return {
       ...row,
       requestCode: row.requestCode || this.formatRequestCode(row.id),
-      user: row.user
-        ? {
-            id: row.user.id,
-            name: row.user.profile
-              ? [row.user.profile.firstName, row.user.profile.lastName]
-                  .filter(Boolean)
-                  .join(' ')
-              : '',
-            aliasName: row.user.aliasName,
-            department: row.user.profile?.department || '',
-            empNo: row.user.profile?.empNo || '',
-          }
-        : null,
+      user: this.mapUserSummary(row.user),
+      assignee: this.mapUserSummary(row.assignee),
     };
   }
 
@@ -95,6 +103,7 @@ export class RequestsService {
 
     const request = this.requestsRepository.create({
       userId,
+      assigneeId: null,
       requestType: dto.requestType,
       status: RequestStatus.SUBMITTED,
       title: dto.title.trim(),
@@ -156,6 +165,7 @@ export class RequestsService {
 
   async findAll(
     query: ListRequestsQueryDto,
+    currentUser: AuthUserPayload,
   ): Promise<PaginatedResult<ReturnType<RequestsService['mapRow']>>> {
     const page = query.page ?? 1;
     const limit = query.limit ?? 10;
@@ -165,11 +175,33 @@ export class RequestsService {
       .createQueryBuilder('request')
       .leftJoinAndSelect('request.user', 'user')
       .leftJoinAndSelect('user.profile', 'profile')
+      .leftJoinAndSelect('request.assignee', 'assignee')
+      .leftJoinAndSelect('assignee.profile', 'assigneeProfile')
       .orderBy('request.id', 'DESC');
+
+    if (currentUser.role === UserRole.TICKET_ASSIGNEE) {
+      qb.andWhere('request.assigneeId = :myAssigneeId', {
+        myAssigneeId: currentUser.id,
+      });
+    } else if (query.unassigned === true) {
+      qb.andWhere('request.assigneeId IS NULL');
+    } else if (query.unassigned === false) {
+      qb.andWhere('request.assigneeId IS NOT NULL');
+    } else if (query.assigneeId) {
+      qb.andWhere('request.assigneeId = :filterAssigneeId', {
+        filterAssigneeId: query.assigneeId,
+      });
+    }
 
     if (query.requestType) {
       qb.andWhere('request.requestType = :requestType', {
         requestType: query.requestType,
+      });
+    }
+
+    if (query.status) {
+      qb.andWhere('request.status = :status', {
+        status: query.status,
       });
     }
 
@@ -184,6 +216,7 @@ export class RequestsService {
           OR user.aliasName LIKE :search
           OR profile.aliasName LIKE :search
           OR profile.department LIKE :search
+          OR assignee.aliasName LIKE :search
           OR CAST(request.id AS CHAR) LIKE :search)`,
         { search: `%${search}%` },
       );
@@ -203,13 +236,27 @@ export class RequestsService {
     };
   }
 
-  async findOne(id: number) {
+  async findOne(id: number, currentUser: AuthUserPayload) {
     const row = await this.requestsRepository.findOne({
       where: { id },
-      relations: ['user', 'user.profile'],
+      relations: [
+        'user',
+        'user.profile',
+        'assignee',
+        'assignee.profile',
+      ],
     });
     if (!row) {
       throw new NotFoundException('Request not found');
+    }
+
+    if (
+      currentUser.role === UserRole.TICKET_ASSIGNEE &&
+      row.assigneeId !== currentUser.id
+    ) {
+      throw new ForbiddenException(
+        'You can only view tickets assigned to you',
+      );
     }
 
     return this.mapRow(row);
@@ -218,7 +265,7 @@ export class RequestsService {
   async findMineOne(userId: string, id: number) {
     const row = await this.requestsRepository.findOne({
       where: { id },
-      relations: ['user', 'user.profile'],
+      relations: ['user', 'user.profile', 'assignee', 'assignee.profile'],
     });
     if (!row) {
       throw new NotFoundException('Request not found');
@@ -230,6 +277,67 @@ export class RequestsService {
     return this.mapRow(row);
   }
 
+  async assign(id: number, assigneeId: string, actorId: string) {
+    const request = await this.requestsRepository.findOne({ where: { id } });
+    if (!request) {
+      throw new NotFoundException('Request not found');
+    }
+
+    const openStatuses: RequestStatus[] = [
+      RequestStatus.SUBMITTED,
+      RequestStatus.IN_PROGRESS,
+      RequestStatus.PENDING_USER,
+      RequestStatus.PENDING_VENDOR,
+      RequestStatus.ON_HOLD,
+    ];
+
+    if (!openStatuses.includes(request.status)) {
+      throw new BadRequestException(
+        'Closed requests cannot be assigned',
+      );
+    }
+
+    const assignee = await this.usersRepository.findOne({
+      where: { id: assigneeId },
+      relations: ['profile'],
+    });
+
+    if (!assignee || !assignee.isActive) {
+      throw new BadRequestException('Selected assignee was not found');
+    }
+
+    if (assignee.role !== UserRole.TICKET_ASSIGNEE) {
+      throw new BadRequestException(
+        'Assignee must have the Ticket Assignee role',
+      );
+    }
+
+    request.assigneeId = assignee.id;
+    const savedRequest = await this.requestsRepository.save(request);
+
+    await this.notificationsService.clearRequestCreatedNotification(
+      savedRequest.id,
+    );
+    await this.notificationsService.notifyRequestAssigned(
+      savedRequest.id,
+      savedRequest.title,
+      assignee.id,
+      actorId,
+    );
+
+    const withRelations = await this.requestsRepository.findOne({
+      where: { id: savedRequest.id },
+      relations: [
+        'user',
+        'user.profile',
+        'assignee',
+        'assignee.profile',
+      ],
+    });
+
+    return this.mapRow(withRelations!);
+  }
+
   async updateStatus(
     id: number,
     status: UpdateableRequestStatus,
@@ -239,6 +347,18 @@ export class RequestsService {
     const request = await this.requestsRepository.findOne({ where: { id } });
     if (!request) {
       throw new NotFoundException('Request not found');
+    }
+
+    if (!request.assigneeId) {
+      throw new BadRequestException(
+        'Request must be assigned before status can be updated',
+      );
+    }
+
+    if (request.assigneeId !== senderId) {
+      throw new ForbiddenException(
+        'Only the assigned ticket assignee can update this request',
+      );
     }
 
     const openStatuses: RequestStatus[] = [

@@ -12,6 +12,7 @@ import { UserProfile } from './user-profile.entity';
 export enum UserRole {
   ADMIN = 'ADMIN',
   USER = 'USER',
+  TICKET_ASSIGNEE = 'TICKET_ASSIGNEE',
 }
 
 @Entity('users')

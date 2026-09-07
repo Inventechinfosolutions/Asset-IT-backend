@@ -6,6 +6,7 @@ export const Permissions = {
   REQUESTS_VIEW_ALL: 'requests.view_all',
   REQUESTS_VIEW_OWN: 'requests.view_own',
   REQUESTS_CREATE: 'requests.create',
+  REQUESTS_ASSIGN: 'requests.assign',
   REQUESTS_APPROVE: 'requests.approve',
   DASHBOARD_VIEW: 'dashboard.view',
   DEPARTMENTS_VIEW: 'departments.view',

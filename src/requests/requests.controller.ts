@@ -17,6 +17,7 @@ import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 import { Permissions } from '../roles/permission.constants';
 import { RequirePermissions } from '../roles/permissions.decorator';
 import { PermissionsGuard } from '../roles/permissions.guard';
+import { AssignRequestDto } from './dto/assign-request.dto';
 import { CreateSupportRequestDto } from './dto/create-support-request.dto';
 import { ListRequestsQueryDto } from './dto/list-requests-query.dto';
 import { UpdateRequestStatusDto } from './dto/update-request-status.dto';
@@ -56,14 +57,30 @@ export class RequestsController {
 
   @Get()
   @RequirePermissions(Permissions.REQUESTS_VIEW_ALL)
-  findAll(@Query() query: ListRequestsQueryDto) {
-    return this.requestsService.findAll(query);
+  findAll(
+    @CurrentUser() user: AuthUserPayload,
+    @Query() query: ListRequestsQueryDto,
+  ) {
+    return this.requestsService.findAll(query, user);
   }
 
   @Get(':id')
   @RequirePermissions(Permissions.REQUESTS_VIEW_ALL)
-  findOne(@Param('id', ParseIntPipe) id: number) {
-    return this.requestsService.findOne(id);
+  findOne(
+    @CurrentUser() user: AuthUserPayload,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.requestsService.findOne(id, user);
+  }
+
+  @Patch(':id/assign')
+  @RequirePermissions(Permissions.REQUESTS_ASSIGN)
+  assign(
+    @CurrentUser() user: AuthUserPayload,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: AssignRequestDto,
+  ) {
+    return this.requestsService.assign(id, dto.assigneeId, user.id);
   }
 
   @Patch(':id/status')

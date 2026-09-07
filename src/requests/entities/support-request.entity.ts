@@ -45,6 +45,13 @@ export class SupportRequest {
   @JoinColumn({ name: 'userId' })
   user: User;
 
+  @Column({ type: 'varchar', length: 36, nullable: true })
+  assigneeId: string | null;
+
+  @ManyToOne(() => User)
+  @JoinColumn({ name: 'assigneeId' })
+  assignee: User | null;
+
   @Column({ type: 'enum', enum: RequestType })
   requestType: RequestType;
 

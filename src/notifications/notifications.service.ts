@@ -77,11 +77,26 @@ export class NotificationsService {
       {
         type: NotificationType.REQUEST_CREATED,
         title: 'New request submitted',
-        message: `A new request "${requestTitle}" is waiting for review.`,
+        message: `A new request "${requestTitle}" is waiting for assignment.`,
         requestId,
         senderId,
       },
     );
+  }
+
+  async notifyRequestAssigned(
+    requestId: number,
+    requestTitle: string,
+    assigneeId: string,
+    senderId: string,
+  ): Promise<void> {
+    await this.createForUsers([assigneeId], {
+      type: NotificationType.REQUEST_CREATED,
+      title: 'Ticket assigned to you',
+      message: `Request "${requestTitle}" has been assigned to you for handling.`,
+      requestId,
+      senderId,
+    });
   }
 
   async notifyRequestStatusChanged(

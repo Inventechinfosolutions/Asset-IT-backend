@@ -4,6 +4,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { RolesModule } from '../roles/roles.module';
 import { AssetsModule } from '../assets/assets.module';
+import { User } from '../users/entities/user.entity';
 import { ZonesModule } from '../zones/zones.module';
 import { SupportRequest } from './entities/support-request.entity';
 import { RequestsController } from './requests.controller';
@@ -11,7 +12,7 @@ import { RequestsService } from './requests.service';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([SupportRequest]),
+    TypeOrmModule.forFeature([SupportRequest, User]),
     NotificationsModule,
     RolesModule,
     AssetsModule,

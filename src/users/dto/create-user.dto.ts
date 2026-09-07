@@ -11,6 +11,7 @@ import {
 } from 'class-validator';
 
 import { EmploymentType } from '../enums/employment-type.enum';
+import { UserRole } from '../entities/user.entity';
 
 export class CreateUserDto {
   @IsString()
@@ -53,6 +54,9 @@ export class CreateUserDto {
     message: 'Mobile number must be a valid 10-digit number',
   })
   mobile?: string;
+
+  @IsEnum(UserRole, { message: 'Select User, Ticket Assignee, or Admin' })
+  role: UserRole;
 
   @IsBoolean()
   isActive: boolean;

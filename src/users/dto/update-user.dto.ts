@@ -11,6 +11,7 @@ import {
 } from 'class-validator';
 
 import { EmploymentType } from '../enums/employment-type.enum';
+import { UserRole } from '../entities/user.entity';
 
 export class UpdateUserDto {
   @IsString()
@@ -58,6 +59,9 @@ export class UpdateUserDto {
   @IsString()
   @MinLength(6)
   password?: string;
+
+  @IsEnum(UserRole, { message: 'Select User, Ticket Assignee, or Admin' })
+  role: UserRole;
 
   @IsBoolean()
   isActive: boolean;
