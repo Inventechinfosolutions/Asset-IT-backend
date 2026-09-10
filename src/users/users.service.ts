@@ -124,7 +124,10 @@ export class UsersService {
     const qb = this.usersRepository
       .createQueryBuilder('user')
       .leftJoinAndSelect('user.profile', 'profile')
-      .orderBy('user.createdAt', 'DESC');
+      .orderBy('user.createdAt', 'DESC')
+      .andWhere('LOWER(user.aliasName) != :hiddenAlias', {
+        hiddenAlias: 'superadmin',
+      });
 
     if (query.isActive !== undefined) {
       qb.andWhere('user.isActive = :isActive', { isActive: query.isActive });
