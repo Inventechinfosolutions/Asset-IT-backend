@@ -13,7 +13,7 @@ import { ZoneName } from '../../zones/enums/zone-name.enum';
 import type { SelectedAssetLine } from '../types/selected-asset-line';
 
 export enum RequestType {
-  ASSET = 'ASSET',
+  DEVICE = 'DEVICE',
   IT_SUPPORT = 'IT_SUPPORT',
 }
 

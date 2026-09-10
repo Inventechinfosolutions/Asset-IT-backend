@@ -37,7 +37,7 @@ export class CreateSupportRequestDto {
   @MaxLength(2000, { message: 'Description must be at most 2000 characters' })
   description?: string;
 
-  @ValidateIf((o: CreateSupportRequestDto) => o.requestType === RequestType.ASSET)
+  @ValidateIf((o: CreateSupportRequestDto) => o.requestType === RequestType.DEVICE)
   @IsArray({ message: 'Select at least one asset' })
   @ArrayMinSize(1, { message: 'Select at least one asset' })
   @ValidateNested({ each: true })

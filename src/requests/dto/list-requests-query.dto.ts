@@ -9,7 +9,7 @@ import {
 
 export class ListRequestsQueryDto extends PaginationQueryDto {
   @IsOptional()
-  @IsEnum(RequestType, { message: 'requestType must be ASSET or IT_SUPPORT' })
+  @IsEnum(RequestType, { message: 'requestType must be DEVICE or IT_SUPPORT' })
   requestType?: RequestType;
 
   @IsOptional()

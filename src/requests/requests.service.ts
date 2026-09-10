@@ -85,7 +85,7 @@ export class RequestsService {
       throw new BadRequestException('Select a valid zone');
     }
 
-    if (dto.requestType === RequestType.ASSET) {
+    if (dto.requestType === RequestType.DEVICE) {
       try {
         selectedAssets = await this.assetsService.assertSelectedAssets(
           dto.selectedAssets ?? [],
@@ -384,14 +384,14 @@ export class RequestsService {
       workflowStatuses as readonly string[]
     ).includes(status);
 
-    if (request.requestType === RequestType.ASSET) {
+    if (request.requestType === RequestType.DEVICE) {
       if (
         !isWorkflowStatus &&
         status !== 'FULFILLED' &&
         status !== 'REJECTED'
       ) {
         throw new BadRequestException(
-          'Asset requests can only be Fulfilled, Rejected, or set to a workflow status',
+          'Device requests can only be Fulfilled, Rejected, or set to a workflow status',
         );
       }
     } else if (
