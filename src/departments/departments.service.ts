@@ -100,7 +100,7 @@ export class DepartmentsService {
       where: { name },
     });
     if (existing) {
-      throw new ConflictException('Department name already exists');
+      throw new ConflictException('Section name already exists');
     }
 
     const department = this.departmentsRepository.create({
@@ -119,7 +119,7 @@ export class DepartmentsService {
       where: { id },
     });
     if (!department) {
-      throw new NotFoundException('Department not found');
+      throw new NotFoundException('Section not found');
     }
 
     const name = dto.name.trim();
@@ -128,7 +128,7 @@ export class DepartmentsService {
         where: { name },
       });
       if (existing) {
-        throw new ConflictException('Department name already exists');
+        throw new ConflictException('Section name already exists');
       }
     }
 

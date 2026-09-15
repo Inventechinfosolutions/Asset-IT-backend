@@ -35,7 +35,7 @@ export class UpdateUserDto {
   aliasName: string;
 
   @IsString()
-  @IsNotEmpty({ message: 'Department is required' })
+  @IsNotEmpty({ message: 'Section is required' })
   @MaxLength(100)
   department: string;
 
