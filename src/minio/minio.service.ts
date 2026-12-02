@@ -14,6 +14,63 @@ export type UploadedObject = {
   size: number;
 };
 
+type MinioConnection = {
+  endPoint: string;
+  port: number;
+  useSSL: boolean;
+};
+
+function requireEnv(configService: ConfigService, key: string): string {
+  const value = configService.get<string>(key)?.trim();
+  if (!value) {
+    throw new Error(`Missing required environment variable: ${key}`);
+  }
+  return value;
+}
+
+/**
+ * MinIO JS client requires host only (no protocol).
+ * Accepts either `192.168.1.182` or `http://192.168.1.182:9000` from env.
+ */
+function resolveMinioConnection(
+  rawEndpoint: string,
+  rawPort: string,
+  rawUseSsl: string,
+): MinioConnection {
+  let endPoint = rawEndpoint.trim();
+  let port = Number(rawPort);
+  let useSSL = rawUseSsl === 'true';
+
+  if (!Number.isFinite(port) || port <= 0) {
+    throw new Error('MINIO_PORT must be a valid positive number');
+  }
+
+  if (/^https?:\/\//i.test(endPoint)) {
+    const parsed = new URL(endPoint);
+    endPoint = parsed.hostname;
+    if (parsed.port) {
+      port = Number(parsed.port);
+    } else {
+      port = parsed.protocol === 'https:' ? 443 : 80;
+    }
+    useSSL = parsed.protocol === 'https:';
+  } else {
+    const hostPortMatch = /^([^:/]+)(?::(\d+))?$/.exec(endPoint);
+    if (hostPortMatch) {
+      endPoint = hostPortMatch[1];
+      if (hostPortMatch[2]) {
+        port = Number(hostPortMatch[2]);
+      }
+    }
+  }
+
+  if (!endPoint) {
+    throw new Error('MINIO_ENDPOINT must be a valid host or URL');
+  }
+
+  return { endPoint, port, useSSL };
+}
+
 @Injectable()
 export class MinioService implements OnModuleInit {
   private readonly logger = new Logger(MinioService.name);
@@ -23,24 +80,21 @@ export class MinioService implements OnModuleInit {
   constructor(private readonly configService: ConfigService) {}
 
   async onModuleInit() {
-    const endPoint = this.configService.get<string>(
-      'MINIO_ENDPOINT',
-      'localhost',
+    const rawEndpoint = requireEnv(this.configService, 'MINIO_ENDPOINT');
+    const rawPort = requireEnv(this.configService, 'MINIO_PORT');
+    const rawUseSsl = requireEnv(this.configService, 'MINIO_USE_SSL');
+    const accessKey = requireEnv(this.configService, 'MINIO_ACCESS_KEY');
+    const secretKey = requireEnv(this.configService, 'MINIO_SECRET_KEY');
+    this.bucket = requireEnv(this.configService, 'MINIO_BUCKET');
+
+    const { endPoint, port, useSSL } = resolveMinioConnection(
+      rawEndpoint,
+      rawPort,
+      rawUseSsl,
     );
-    const port = Number(this.configService.get<string>('MINIO_PORT', '9000'));
-    const useSSL =
-      this.configService.get<string>('MINIO_USE_SSL', 'false') === 'true';
-    const accessKey = this.configService.get<string>(
-      'MINIO_ACCESS_KEY',
-      'minioadmin',
-    );
-    const secretKey = this.configService.get<string>(
-      'MINIO_SECRET_KEY',
-      'minioadmin',
-    );
-    this.bucket = this.configService.get<string>(
-      'MINIO_BUCKET',
-      'request-documents',
+
+    this.logger.log(
+      `Connecting to MinIO at ${useSSL ? 'https' : 'http'}://${endPoint}:${port}`,
     );
 
     this.client = new Minio.Client({
@@ -54,7 +108,7 @@ export class MinioService implements OnModuleInit {
     try {
       const exists = await this.client.bucketExists(this.bucket);
       if (!exists) {
-        await this.client.makeBucket(this.bucket, 'us-east-1');
+        await this.client.makeBucket(this.bucket);
         this.logger.log(`Created MinIO bucket "${this.bucket}"`);
       } else {
         this.logger.log(`MinIO bucket "${this.bucket}" ready`);
