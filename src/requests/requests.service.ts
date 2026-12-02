@@ -12,6 +12,7 @@ import {
   PaginationQueryDto,
   type PaginatedResult,
 } from '../common/dto/pagination-query.dto';
+import { MinioService } from '../minio/minio.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { AssetsService } from '../assets/assets.service';
 import { User, UserRole } from '../users/entities/user.entity';
@@ -25,6 +26,10 @@ import {
   RequestType,
   SupportRequest,
 } from './entities/support-request.entity';
+import {
+  isAllowedRequestDocument,
+  REQUEST_DOCUMENT_MAX_BYTES,
+} from './request-document.constants';
 
 @Injectable()
 export class RequestsService {
@@ -36,6 +41,7 @@ export class RequestsService {
     private readonly notificationsService: NotificationsService,
     private readonly assetsService: AssetsService,
     private readonly zonesService: ZonesService,
+    private readonly minioService: MinioService,
   ) {}
 
   private formatRequestCode(id: number): string {
@@ -58,15 +64,35 @@ export class RequestsService {
   }
 
   private mapRow(row: SupportRequest) {
+    const { attachmentKey, ...rest } = row;
     return {
-      ...row,
+      ...rest,
       requestCode: row.requestCode || this.formatRequestCode(row.id),
+      hasAttachment: Boolean(attachmentKey),
+      attachmentName: row.attachmentName,
+      attachmentMimeType: row.attachmentMimeType,
+      attachmentSize: row.attachmentSize,
       user: this.mapUserSummary(row.user),
       assignee: this.mapUserSummary(row.assignee),
     };
   }
 
-  async create(userId: string, dto: CreateSupportRequestDto) {
+  private assertOptionalDocument(file?: Express.Multer.File) {
+    if (!file) return;
+    if (file.size > REQUEST_DOCUMENT_MAX_BYTES) {
+      throw new BadRequestException('Document must be at most 10 MB');
+    }
+    if (!isAllowedRequestDocument(file)) {
+      throw new BadRequestException('Only PDF or Word files are allowed');
+    }
+  }
+
+  async create(
+    userId: string,
+    dto: CreateSupportRequestDto,
+    file?: Express.Multer.File,
+  ) {
+    this.assertOptionalDocument(file);
     let selectedAssets: Awaited<
       ReturnType<AssetsService['assertSelectedAssets']>
     > | null = null;
@@ -111,10 +137,34 @@ export class RequestsService {
       location: dto.location.trim(),
       description: (dto.description || '').trim(),
       selectedAssets,
+      attachmentKey: null,
+      attachmentName: null,
+      attachmentMimeType: null,
+      attachmentSize: null,
     });
 
     const savedRequest = await this.requestsRepository.save(request);
     savedRequest.requestCode = this.formatRequestCode(savedRequest.id);
+
+    if (file) {
+      try {
+        const uploaded = await this.minioService.uploadRequestDocument(
+          file,
+          savedRequest.id,
+        );
+        savedRequest.attachmentKey = uploaded.key;
+        savedRequest.attachmentName = uploaded.originalName;
+        savedRequest.attachmentMimeType = uploaded.mimeType;
+        savedRequest.attachmentSize = uploaded.size;
+      } catch (err) {
+        throw new BadRequestException(
+          err instanceof Error
+            ? `Failed to upload document: ${err.message}`
+            : 'Failed to upload document',
+        );
+      }
+    }
+
     await this.requestsRepository.save(savedRequest);
 
     await this.notificationsService.notifyRequestCreated(
@@ -123,7 +173,33 @@ export class RequestsService {
       userId,
     );
 
-    return savedRequest;
+    return this.mapRow(savedRequest);
+  }
+
+  async getAttachmentDownloadUrl(id: number, user: AuthUserPayload) {
+    const request = await this.requestsRepository.findOne({ where: { id } });
+    if (!request) {
+      throw new NotFoundException('Request not found');
+    }
+
+    const isOwner = request.userId === user.id;
+    const canViewAll =
+      user.role === UserRole.ADMIN || user.role === UserRole.TICKET_ASSIGNEE;
+    if (!isOwner && !canViewAll) {
+      throw new ForbiddenException('You cannot access this attachment');
+    }
+
+    if (!request.attachmentKey) {
+      throw new NotFoundException('No document attached to this request');
+    }
+
+    const url = await this.minioService.getPresignedUrl(request.attachmentKey);
+    return {
+      url,
+      fileName: request.attachmentName,
+      mimeType: request.attachmentMimeType,
+      size: request.attachmentSize,
+    };
   }
 
   async findMine(

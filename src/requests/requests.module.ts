@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
+import { MinioModule } from '../minio/minio.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { RolesModule } from '../roles/roles.module';
 import { AssetsModule } from '../assets/assets.module';
@@ -13,6 +14,7 @@ import { RequestsService } from './requests.service';
 @Module({
   imports: [
     TypeOrmModule.forFeature([SupportRequest, User]),
+    MinioModule,
     NotificationsModule,
     RolesModule,
     AssetsModule,

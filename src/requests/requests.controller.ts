@@ -7,8 +7,12 @@ import {
   Patch,
   Post,
   Query,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { memoryStorage } from 'multer';
 
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { AuthUserPayload } from '../auth/current-user.decorator';
@@ -21,6 +25,7 @@ import { AssignRequestDto } from './dto/assign-request.dto';
 import { CreateSupportRequestDto } from './dto/create-support-request.dto';
 import { ListRequestsQueryDto } from './dto/list-requests-query.dto';
 import { UpdateRequestStatusDto } from './dto/update-request-status.dto';
+import { REQUEST_DOCUMENT_MAX_BYTES } from './request-document.constants';
 import { RequestsService } from './requests.service';
 
 @Controller('requests')
@@ -30,11 +35,18 @@ export class RequestsController {
 
   @Post()
   @RequirePermissions(Permissions.REQUESTS_CREATE)
+  @UseInterceptors(
+    FileInterceptor('document', {
+      storage: memoryStorage(),
+      limits: { fileSize: REQUEST_DOCUMENT_MAX_BYTES },
+    }),
+  )
   create(
     @CurrentUser() user: AuthUserPayload,
     @Body() dto: CreateSupportRequestDto,
+    @UploadedFile() document?: Express.Multer.File,
   ) {
-    return this.requestsService.create(user.id, dto);
+    return this.requestsService.create(user.id, dto, document);
   }
 
   @Get('mine')
@@ -62,6 +74,14 @@ export class RequestsController {
     @Query() query: ListRequestsQueryDto,
   ) {
     return this.requestsService.findAll(query, user);
+  }
+
+  @Get(':id/attachment')
+  getAttachment(
+    @CurrentUser() user: AuthUserPayload,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.requestsService.getAttachmentDownloadUrl(id, user);
   }
 
   @Get(':id')

@@ -80,6 +80,18 @@ export class SupportRequest {
   @Column({ type: 'text', nullable: true })
   adminComment: string | null;
 
+  @Column({ type: 'varchar', length: 500, nullable: true })
+  attachmentKey: string | null;
+
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  attachmentName: string | null;
+
+  @Column({ type: 'varchar', length: 120, nullable: true })
+  attachmentMimeType: string | null;
+
+  @Column({ type: 'int', nullable: true })
+  attachmentSize: number | null;
+
   @CreateDateColumn()
   createdAt: Date;
 

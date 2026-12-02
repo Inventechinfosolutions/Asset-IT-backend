@@ -8,6 +8,7 @@ import { AssetsModule } from './assets/assets.module';
 import { AuthModule } from './auth/auth.module';
 import { DepartmentsModule } from './departments/departments.module';
 import { NotificationsModule } from './notifications/notifications.module';
+import { MinioModule } from './minio/minio.module';
 import { RedisModule } from './redis/redis.module';
 import { RequestsModule } from './requests/requests.module';
 import { RolesModule } from './roles/roles.module';
@@ -38,6 +39,7 @@ import { ZonesModule } from './zones/zones.module';
     }),
 
     RedisModule,
+    MinioModule,
     UsersModule,
     DepartmentsModule,
     AssetsModule,
