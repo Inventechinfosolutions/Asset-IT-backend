@@ -9,11 +9,28 @@ import {
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
-import { Type } from 'class-transformer';
+import { plainToInstance, Transform, Type } from 'class-transformer';
 
 import { ZoneName } from '../../zones/enums/zone-name.enum';
 import { RequestType } from '../entities/support-request.entity';
 import { SelectedAssetItemDto } from './selected-asset-item.dto';
+
+function parseSelectedAssets({ value }: { value: unknown }) {
+  let parsed: unknown = value;
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!trimmed) return undefined;
+    try {
+      parsed = JSON.parse(trimmed) as unknown;
+    } catch {
+      return value;
+    }
+  }
+  if (!Array.isArray(parsed)) return parsed;
+  // Multipart FormData sends JSON as a string; instantiate so whitelist
+  // validation recognizes nested DTO properties.
+  return plainToInstance(SelectedAssetItemDto, parsed);
+}
 
 export class CreateSupportRequestDto {
   @IsEnum(RequestType)
@@ -38,6 +55,7 @@ export class CreateSupportRequestDto {
   description?: string;
 
   @ValidateIf((o: CreateSupportRequestDto) => o.requestType === RequestType.DEVICE)
+  @Transform(parseSelectedAssets)
   @IsArray({ message: 'Select at least one asset' })
   @ArrayMinSize(1, { message: 'Select at least one asset' })
   @ValidateNested({ each: true })
